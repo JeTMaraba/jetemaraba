@@ -397,6 +397,12 @@ document.getElementById('csvBtn').addEventListener('click', () => {
   const justCodes = missingData.map(item => ({
     "Número de pedido JMS": item["Número de pedido JMS"]
   }));
+  
+  const ws = XLSX.utils.json_to_sheet(justCodes);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Faltantes");
+  XLSX.writeFile(wb, "remessas_faltantes.csv", {bookType: "csv"});
+});
 
 // ─── Gerar Códigos de Barras ───
 document.getElementById('generateBtn').addEventListener('click', () => {
