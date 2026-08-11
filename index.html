@@ -392,11 +392,11 @@ document.getElementById('search').addEventListener('input', compare);
 
 document.getElementById('csvBtn').addEventListener('click', () => {
   if (!missingData.length) return alert('Nenhum dado faltante para exportar.');
-  const ws = XLSX.utils.json_to_sheet(missingData);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Faltantes");
-  XLSX.writeFile(wb, "remessas_faltantes.csv", {bookType: "csv"});
-});
+  
+  // Extrai apenas a coluna "Número de pedido JMS"
+  const justCodes = missingData.map(item => ({
+    "Número de pedido JMS": item["Número de pedido JMS"]
+  }));
 
 // ─── Gerar Códigos de Barras ───
 document.getElementById('generateBtn').addEventListener('click', () => {
