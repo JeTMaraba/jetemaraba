@@ -61,6 +61,7 @@
     <div class="field"><label>Pesquisar remessa/base</label><input id="search" type="text" placeholder="Digite para filtrar"></div>
     <button id="compareBtn" class="primary">Comparar planilhas</button>
     <button id="csvBtn" class="secondary">Baixar faltantes em CSV</button>
+    <button id="copyMissingBtn" class="secondary">Copiar números dos pedidos</button>
   </div>
   <div class="grid">
     <div class="card kpi"><small>Registros enviados</small><strong id="kSent">0</strong></div>
@@ -487,6 +488,13 @@ document.getElementById('csvBtn').addEventListener('click', () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Faltantes");
   XLSX.writeFile(wb, "remessas_faltantes.csv", {bookType: "csv"});
+});
+
+document.getElementById('copyMissingBtn').addEventListener('click', async () => {
+  if (!missingData.length) return alert('Nenhum dado faltante para copiar.');
+  const txt = missingData.map(item => String(item["Número de pedido JMS"] ?? '').trim()).filter(Boolean).join('\n');
+  try { await navigator.clipboard.writeText(txt); alert('Números copiados: ' + missingData.length); }
+  catch (e) { prompt('Copie os números abaixo (Ctrl+C):', txt); }
 });
 
 // ─── Gerar Códigos de Barras ───
