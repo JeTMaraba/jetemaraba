@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Conferência de Remessas e Códigos de Barras</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <style>
+    :root{--red:#d60000;--dark:#111827;--green:#07883e;--soft:#f4f6f8;--line:#d9dee5;--amber:#d97706}
+    *{box-sizing:border-box} body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#eef1f4;color:#17202a}
+    header{background:linear-gradient(110deg,#b80000,#e60012 60%,#8f0000);color:#fff;padding:20px 28px;box-shadow:0 3px 12px #0003}
+    header h1{margin:0;font-size:28px} header p{margin:6px 0 0;opacity:.92}
+    nav{display:flex;gap:10px;padding:14px 22px;background:#fff;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}
+    button,.btn{border:0;border-radius:99px;padding:11px 16px;font-weight:700;cursor:pointer}
+    .tab{background:#eceff3}.tab.active,.primary{background:var(--red);color:#fff}.secondary{background:var(--dark);color:#fff}.green{background:var(--green);color:#fff}
+    main{max-width:1450px;margin:auto;padding:22px}.panel{display:none}.panel.active{display:block}
+    .grid{display:grid;grid-template-columns:repeat(4,minmax(180px,1fr));gap:14px;margin-bottom:18px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px;box-shadow:0 2px 8px #0000000d}
+    .kpi small{font-weight:700;color:#667085}.kpi strong{display:block;font-size:31px;margin-top:8px}.bad strong{color:var(--red)}.ok strong{color:var(--green)}
+    .uploads{display:grid;grid-template-columns:1fr 1fr;gap:14px}.drop{border:2px dashed #c7cdd5;border-radius:12px;padding:18px;text-align:center;background:#fafbfc}
+    input[type=file]{max-width:100%}.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+    label{font-weight:700;font-size:13px}.field{display:flex;flex-direction:column;gap:6px}
+    select,input[type=text],input[type=number]{padding:10px;border:1px solid #cbd2da;border-radius:8px;min-width:190px}
+    .table-wrap{overflow:auto;max-height:590px;border-radius:12px;border:1px solid var(--line);background:#fff}
+    table{border-collapse:collapse;width:100%;font-size:13px} th{position:sticky;top:0;background:#17202a;color:#fff;padding:10px;text-align:left;white-space:nowrap}
+    td{padding:8px 10px;border-bottom:1px solid #e7eaee;white-space:nowrap}tr:nth-child(even){background:#fafafa}.missing{background:#fff0f0!important}
+    .status{padding:5px 8px;border-radius:999px;font-weight:700}.status.bad{background:#fee2e2;color:#b91c1c}.status.ok{background:#dcfce7;color:#166534}
+    .notice{background:#fff8e7;border-left:5px solid var(--amber);padding:13px;border-radius:8px;margin:12px 0}
+    .notice.success{background:#f0fdf4;border-left-color:var(--green)}
+    .notice.error{background:#fff0f0;border-left-color:var(--red)}
+    .barcode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+    .label-card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px;text-align:center;break-inside:avoid}.label-card svg{max-width:100%}
+    .muted{color:#667085}.hidden{display:none}
+    .loading{display:flex;align-items:center;gap:10px;padding:12px;color:#667085;font-style:italic}
+    @media(max-width:900px){.grid{grid-template-columns:1fr 1fr}.uploads{grid-template-columns:1fr}}
+    @media print{header,nav,.no-print,.controls,.uploads{display:none!important}body{background:#fff}.panel{display:none!important}#barcodes{display:block!important}.label-card{border:1px solid #000}.barcode-grid{grid-template-columns:repeat(3,1fr)}}
+  </style>
+</head>
+<body>
+<header>
+  <div style="font-size:14px;font-weight:800;letter-spacing:1.2px;margin-bottom:5px">J&T EXPRESS | BASES DO SUL DO PARÁ</div>
+  <h1>J&T Express — Sul do PA</h1>
+  <p>Sistema de Conferência de Remessas, Identificação de Pendências e Geração de Códigos de Barras</p>
+</header>
+<nav>
+  <button class="tab active" data-tab="compare">Conferir remessas</button>
+  <button class="tab" data-tab="prepare">Preparar planilha MODIFICADA</button>
+  <button class="tab" data-tab="barcodes">Gerar códigos de barras</button>
+</nav>
+<main>
+<section id="compare" class="panel active">
+  <div class="uploads no-print">
+    <div class="drop"><h3>Planilha ENVIADO</h3><input id="sentFile" type="file" accept=".xls,.xlsx,.csv"><p id="sentName" class="muted">Exemplo já carregado: ENVIADO.xls</p></div>
+    <div class="drop"><h3>Planilha RECEBIDO</h3><input id="recvFile" type="file" accept=".xls,.xlsx,.csv"><p id="recvName" class="muted">Nenhum arquivo carregado</p></div>
+  </div>
+  <div class="controls no-print">
+    <div class="field"><label>Coluna do código no ENVIADO</label><select id="sentCol"></select></div>
+    <div class="field"><label>Coluna do código no RECEBIDO</label><select id="recvCol"></select></div>
+    <div class="field"><label>Filtrar Próxima parada (ENVIADO)</label><select id="stopFilter"><option value="">Todas as paradas</option></select></div>
+    <div class="field"><label>Pesquisar remessa/base</label><input id="search" type="text" placeholder="Digite para filtrar"></div>
+    <button id="compareBtn" class="primary">Comparar planilhas</button>
+    <button id="csvBtn" class="secondary">Baixar faltantes em CSV</button>
+  </div>
+  <div class="grid">
+    <div class="card kpi"><small>Registros enviados</small><strong id="kSent">0</strong></div>
+    <div class="card kpi"><small>Registros recebidos</small><strong id="kRecv">0</strong></div>
+    <div class="card kpi bad"><small>Não recebidos</small><strong id="kMissing">0</strong></div>
+    <div class="card kpi ok"><small>Percentual recebido</small><strong id="kRate">0%</strong></div>
+  </div>
+  <div class="notice" id="ignoredInfo" style="background:#eef6ff;border-left-color:#2563eb">Pedidos com "-" (ex.: 888200011233013-001) são ignorados e pedidos repetidos contam uma vez só.</div>
+  <div class="notice"><b>Resultado:</b> a tabela abaixo lista os códigos presentes no ENVIADO que não aparecem no RECEBIDO.</div>
+  <div class="table-wrap"><table><thead id="missingHead"></thead><tbody id="missingBody"></tbody></table></div>
+</section>
+
+<section id="barcodes" class="panel">
+  <div class="drop no-print">
+    <h3>📂 Planilha para gerar códigos de barras</h3>
+    <input id="barcodeFile" type="file" accept=".xls,.xlsx,.csv">
+    <p id="barcodeFileName" class="muted">Nenhum arquivo selecionado. Aceita .xls, .xlsx ou .csv</p>
+    <div id="barcodeLoadStatus"></div>
+  </div>
+  <div class="controls no-print">
+    <div class="field"><label>Coluna dos códigos</label><select id="barcodeCol"><option value="">— carregue uma planilha —</option></select></div>
+    <div class="field"><label>Tipo</label><select id="barcodeType"><option value="CODE128">CODE128</option><option value="EAN13">EAN-13</option><option value="CODE39">CODE39</option></select></div>
+    <div class="field"><label>Largura da barra</label><input id="barWidth" type="number" value="2" min="1" max="4" step="0.2"></div>
+    <div class="field"><label>Altura</label><input id="barHeight" type="number" value="80" min="35" max="160"></div>
+    <button id="generateBtn" class="primary">Gerar códigos</button>
+    <button id="mtsBtn" class="secondary">Gerar planilha MTS</button>
+    <button onclick="window.print()" class="green">Imprimir etiquetas</button>
+  </div>
+  <div class="notice no-print">
+    <b>Modelo MTS:</b> o arquivo gerado seguirá exatamente os índices A até H do modelo anexado.
+    A coluna A receberá os códigos de remessa da coluna selecionada. As colunas B a H serão preenchidas conforme o padrão do modelo.
+  </div>
+  <div class="table-wrap no-print" style="max-height:260px;margin-bottom:14px">
+    <table>
+      <thead><tr>
+        <th>A — Pedido JMS</th>
+        <th>B — tipo de operação</th>
+        <th>C — Primeiro nível codificação</th>
+        <th>D — Nível II codificação</th>
+        <th>E — causa do problema</th>
+        <th>F — Código de primeiro nível da localização onde ocorreu o dano</th>
+        <th>G — Codificação secundária da localização da ocorrência de danos</th>
+        <th>H — Código de especificação do produto</th>
+      </tr></thead>
+      <tbody><tr>
+        <td>Código da remessa</td>
+        <td>Transit</td>
+        <td>N00</td>
+        <td>N29a</td>
+        <td>pedido não chegou-DC MRB-PA</td>
+        <td></td><td></td><td></td>
+      </tr></tbody>
+    </table>
+  </div>
+  <div id="barcodeInfo" class="notice">Nenhuma planilha carregada para etiquetas.</div>
+  <div id="barcodeGrid" class="barcode-grid"></div>
+</section>
+
+<section id="prepare" class="panel">
+  <div class="drop no-print">
+    <h3>📂 Planilha original do sistema da empresa</h3>
+    <input id="prepFile" type="file" accept=".xls,.xlsx,.csv">
+    <p id="prepName" class="muted">Carregue a planilha com o histórico de bipagens (a que o sistema devolve).</p>
+  </div>
+  <div class="notice">
+    <b>O que esta aba faz (as mesmas etapas que você faz à mão):</b>
+    <ol style="margin:8px 0 0 18px;padding:0;line-height:1.6">
+      <li>Remove as linhas "Digitalização de carregamento" e "Digitalização de descarga".</li>
+      <li>Mantém só o <b>evento mais recente</b> de cada número de pedido JMS.</li>
+      <li>Troca a coluna "Tempo de digitalização" por duas colunas: <b>DATA</b> e <b>HORA</b>.</li>
+      <li>Classifica por <b>DATA</b> (mais novo → mais antigo), depois <b>HORA</b> (maior → menor), depois <b>Base de escaneamento</b> (Z → A).</li>
+    </ol>
+  </div>
+  <div class="controls no-print">
+    <button id="prepBtn" class="primary">Gerar planilha MODIFICADA</button>
+  </div>
+  <div id="prepInfo" class="notice hidden"></div>
+  <div class="controls no-print" id="tripBox" style="display:none">
+    <div class="field"><label>Número da viagem (Número da ordem de tarefa)</label><select id="tripSelect" style="min-width:300px"></select></div>
+    <button id="tripDownload" class="green">Baixar pedidos da viagem</button>
+    <button id="tripCopy" class="secondary">Copiar números dos pedidos</button>
+    <span id="tripCount" class="muted"></span>
+  </div>
+  <div class="grid" id="prepKpis" style="display:none">
+    <div class="card kpi"><small>Linhas no original</small><strong id="pOrig">0</strong></div>
+    <div class="card kpi"><small>Pedidos únicos</small><strong id="pUnique">0</strong></div>
+    <div class="card kpi"><small>Linhas removidas</small><strong id="pRemoved">0</strong></div>
+    <div class="card kpi ok"><small>Linhas na MODIFICADA</small><strong id="pFinal">0</strong></div>
+  </div>
+  <div class="table-wrap" id="prepTableWrap" style="display:none;max-height:420px"><table><thead id="prepHead"></thead><tbody id="prepBody"></tbody></table></div>
+</section>
+</main>
+<footer style="background:#111827;color:#fff;text-align:center;padding:14px;font-size:13px">
+  J&T Express — Operação Sul do Pará
+</footer>
+
+<script>
+const initialSent = [
+  {"Número de pedido JMS": "888001947194765", "Número do lote": "BR10352191620", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F ELD-PA", "Município de Destino": "Curionópolis", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:47:34"},
+  {"Número de pedido JMS": "888001975504657", "Número do lote": "BR10358983813", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "ATM -PA", "Município de Destino": "Altamira", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:18:37"},
+  {"Número de pedido JMS": "888002194118412", "Número do lote": "BR10358265182", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F GNS-PA", "Município de Destino": "Goianésia do Pará", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 08:09:08"},
+  {"Número de pedido JMS": "888002224362265", "Número do lote": "BR10351952067", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 08:58:57"},
+  {"Número de pedido JMS": "888002231172652", "Número do lote": "BR10353459820", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F SFX-PA", "Município de Destino": "São Félix do Xingu", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 03:55:57"},
+  {"Número de pedido JMS": "888002232389593", "Número do lote": "BR10346331166", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F RDC -PA", "Município de Destino": "Redenção", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:08:35"},
+  {"Número de pedido JMS": "888002237155731", "Número do lote": "", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F DOM -PA", "Município de Destino": "Ulianópolis", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:11:16"},
+  {"Número de pedido JMS": "888002240064742", "Número do lote": "BR10357042185", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 08:00:59"},
+  {"Número de pedido JMS": "888002241099650", "Número do lote": "", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F ORL-PA", "Município de Destino": "Tucumã", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:44:02"},
+  {"Número de pedido JMS": "888002246277601", "Número do lote": "", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F TLA-PA", "Município de Destino": "Tailândia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:28:12"},
+  {"Número de pedido JMS": "888002247168602", "Número do lote": "BR10358459458", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:57:07"},
+  {"Número de pedido JMS": "888002248931009", "Número do lote": "BR10358459458", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F SFX-PA", "Município de Destino": "São Félix do Xingu", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:57:07"},
+  {"Número de pedido JMS": "888002248940461", "Número do lote": "BR10358459458", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CNA-PA", "Município de Destino": "Canaã dos Carajás", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:57:07"},
+  {"Número de pedido JMS": "888002249272854", "Número do lote": "", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "NRE -PA", "Município de Destino": "Novo Repartimento", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 03:01:55"},
+  {"Número de pedido JMS": "888002252193177", "Número do lote": "BR10354706509", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F PCA-PA", "Município de Destino": "Pacajá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 03:27:53"},
+  {"Número de pedido JMS": "888002252443780", "Número do lote": "BR10359229183", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 12:36:15"},
+  {"Número de pedido JMS": "888002252567982", "Número do lote": "BR10345274692", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:19:50"},
+  {"Número de pedido JMS": "888002254247045", "Número do lote": "BR10356222939", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 09:49:00"},
+  {"Número de pedido JMS": "888002254247045-001", "Número do lote": "BR10356222939", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 09:49:00"},
+  {"Número de pedido JMS": "888002255388381", "Número do lote": "BR10351952067", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "NRE -PA", "Município de Destino": "Novo Repartimento", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 08:58:57"},
+  {"Número de pedido JMS": "888002255597566", "Número do lote": "BR10353291763", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "SDA -PA", "Município de Destino": "São Domingos do Araguaia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:58:11"},
+  {"Número de pedido JMS": "888002256369569", "Número do lote": "BR10357198601", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F DOM -PA", "Município de Destino": "Rondon do Pará", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:29:38"},
+  {"Número de pedido JMS": "888002257157191", "Número do lote": "BR10351463851", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 03:24:01"},
+  {"Número de pedido JMS": "888002257169579", "Número do lote": "BR10357731935", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F TUR-PA", "Município de Destino": "Breu Branco", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:12:19"},
+  {"Número de pedido JMS": "888002257906040", "Número do lote": "BR10358459458", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "MDL-PA", "Município de Destino": "Medicilândia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:57:07"},
+  {"Número de pedido JMS": "888002257985414", "Número do lote": "BR10359253697", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "MRB 02-PA", "Município de Destino": "Marabá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:57:07"},
+  {"Número de pedido JMS": "888002258718191", "Número do lote": "BR10345274692", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F RDC -PA", "Município de Destino": "Conceição do Araguaia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:19:50"},
+  {"Número de pedido JMS": "888002258940690", "Número do lote": "", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F TLA-PA", "Município de Destino": "Tailândia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:34:26"},
+  {"Número de pedido JMS": "888002259445468", "Número do lote": "", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F TUR-PA", "Município de Destino": "Tucuruí", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:36:33"},
+  {"Número de pedido JMS": "888002259703858", "Número do lote": "BR10356056784", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F TLA-PA", "Município de Destino": "Tailândia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 08:12:29"},
+  {"Número de pedido JMS": "888002259726775", "Número do lote": "BR10357312292", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "AMP -PA", "Município de Destino": "Marabá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:36:19"},
+  {"Número de pedido JMS": "888002260800589", "Número do lote": "BR10359343410", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:37:38"},
+  {"Número de pedido JMS": "888002261219306", "Número do lote": "BR10351784443", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F ANP-PA", "Município de Destino": "Anapu", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:39:15"},
+  {"Número de pedido JMS": "888002261679770", "Número do lote": "BR10353338377", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F ORL-PA", "Município de Destino": "Ourilândia do Norte", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:12:23"},
+  {"Número de pedido JMS": "888002262073424", "Número do lote": "BR10359343410", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "TCI-PA", "Município de Destino": "Tucuruí", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:37:38"},
+  {"Número de pedido JMS": "888002262073958", "Número do lote": "BR10358420311", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "MDL-PA", "Município de Destino": "Medicilândia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 12:38:29"},
+  {"Número de pedido JMS": "888002262092231", "Número do lote": "BR10357042185", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F DOM -PA", "Município de Destino": "Ulianópolis", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 08:00:59"},
+  {"Número de pedido JMS": "888002262186308", "Número do lote": "BR10359343410", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "AMP -PA", "Município de Destino": "Marabá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:37:38"},
+  {"Número de pedido JMS": "888002262653188", "Número do lote": "BR10357731935", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "NRE -PA", "Município de Destino": "Novo Repartimento", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:12:19"},
+  {"Número de pedido JMS": "888002262761104", "Número do lote": "BR10357731935", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F DOM -PA", "Município de Destino": "Dom Eliseu", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:12:19"},
+  {"Número de pedido JMS": "888002262786429", "Número do lote": "BR10353144647", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F SFX-PA", "Município de Destino": "São Félix do Xingu", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 09:34:45"},
+  {"Número de pedido JMS": "888002262839202", "Número do lote": "BR10312350149", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F PCA-PA", "Município de Destino": "Pacajá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:26:26"},
+  {"Número de pedido JMS": "888002263058175", "Número do lote": "BR10357731935", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "MRB 02-PA", "Município de Destino": "", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:12:19"},
+  {"Número de pedido JMS": "888002263180064", "Número do lote": "BR10359343410", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F JCD-PA", "Município de Destino": "Jacundá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:37:38"},
+  {"Número de pedido JMS": "888002263485197", "Número do lote": "BR10353338377", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "ATM -PA", "Município de Destino": "Altamira", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:12:23"},
+  {"Número de pedido JMS": "888002263827834", "Número do lote": "BR10357731935", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F RDC -PA", "Município de Destino": "Redenção", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:12:19"},
+  {"Número de pedido JMS": "888002263860695", "Número do lote": "BR10358459458", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F ANP-PA", "Município de Destino": "Anapu", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:57:07"},
+  {"Número de pedido JMS": "888002263937388", "Número do lote": "", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F PCA-PA", "Município de Destino": "Pacajá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:52:21"},
+  {"Número de pedido JMS": "888002263948451", "Número do lote": "BR10360067246", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F TUR-PA", "Município de Destino": "Breu Branco", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 10:50:01"},
+  {"Número de pedido JMS": "888002264100946", "Número do lote": "BR10356056784", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "NRE -PA", "Município de Destino": "Novo Repartimento", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 08:12:29"},
+  {"Número de pedido JMS": "888002264240464", "Número do lote": "BR10357731935", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F TCP-TO", "Município de Destino": "Tocantinópolis", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 04:12:19"},
+  {"Número de pedido JMS": "888002264323065", "Número do lote": "BR10359343410", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CKS -PA", "Município de Destino": "Parauapebas", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:37:38"},
+  {"Número de pedido JMS": "888002264396539", "Número do lote": "BR10355927377", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "NMB -PA", "Município de Destino": "", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 03:46:50"},
+  {"Número de pedido JMS": "888002264811645", "Número do lote": "BR10359343410", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "CNA-PA", "Município de Destino": "Canaã dos Carajás", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 13:37:38"},
+  {"Número de pedido JMS": "888002264831055", "Número do lote": "BR10355927377", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "SDA -PA", "Município de Destino": "São João do Araguaia", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 03:46:50"},
+  {"Número de pedido JMS": "888002265033046", "Número do lote": "BR10349187684", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "AMP -PA", "Município de Destino": "Marabá", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "JESSICA DA SILVA GOMES", "Tempo de digitalização": "2026-07-28 07:23:56"},
+  {"Número de pedido JMS": "888002265622839", "Número do lote": "BR10352191620", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F DOM -PA", "Município de Destino": "Bom Jesus do Tocantins", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:47:34"},
+  {"Número de pedido JMS": "888002265765821", "Número do lote": "BR10354635225", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F RDC -PA", "Município de Destino": "Redenção", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 02:56:04"},
+  {"Número de pedido JMS": "888002266010647", "Número do lote": "BR10350112123", "Base de escaneamento": "SP BRE", "Próxima parada": "PA MRB", "Base Destino": "F AGT-TO", "Município de Destino": "Araguatins", "Tipo de bipagem": "Bipe de carregamento", "Digitalizado por": "WESLLEY SANTOS SOUZA", "Tempo de digitalização": "2026-07-28 03:56:17"}
+];
+
+let sentData = [...initialSent];
+let recvData = [];
+let missingData = [];
+let barcodeSourceData = [];    // ← CORRIGIDO: começa vazio, usuário deve importar
+
+document.querySelectorAll('nav .tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('nav .tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.tab).classList.add('active');
+  });
+});
+
+function populateSelect(selectId, data) {
+  const sel = document.getElementById(selectId);
+  sel.innerHTML = '';
+  if (!data || data.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '— carregue uma planilha —';
+    sel.appendChild(opt);
+    return;
+  }
+  const keys = Object.keys(data[0]);
+  keys.forEach(k => {
+    const opt = document.createElement('option');
+    opt.value = k;
+    opt.textContent = k;
+    sel.appendChild(opt);
+  });
+}
+
+// ─── FUNÇÃO CORRIGIDA: aceita .xls, .xlsx e .csv com rawCellTypes ───
+function parseFile(file, callback) {
+  const name = file.name.toLowerCase();
+  const reader = new FileReader();
+
+  if (name.endsWith('.csv')) {
+    // CSV: lê como texto puro
+    reader.onload = (e) => {
+      try {
+        const workbook = XLSX.read(e.target.result, { type: 'string', raw: false });
+        const firstSheet = workbook.SheetNames[0];
+        const json = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], {
+          defval: "",
+          raw: false   // ← força todos os valores como string, evita notação científica
+        });
+        if (!json || json.length === 0) {
+          setLoadStatus('barcodeLoadStatus', 'error', '⚠️ Arquivo CSV sem dados ou formato inválido.');
+          return;
+        }
+        callback(json);
+      } catch(err) {
+        setLoadStatus('barcodeLoadStatus', 'error', '❌ Erro ao ler CSV: ' + err.message);
+      }
+    };
+    reader.onerror = () => setLoadStatus('barcodeLoadStatus', 'error', '❌ Falha ao ler o arquivo.');
+    reader.readAsText(file, 'UTF-8');
+
+  } else {
+    // XLS / XLSX: lê como ArrayBuffer
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, {
+          type: 'array',
+          cellText: true,
+          cellDates: false,
+          raw: false      // ← converte números para string (evita 8.88e+14 em vez de 888...)
+        });
+        const firstSheet = workbook.SheetNames[0];
+        if (!firstSheet) {
+          setLoadStatus('barcodeLoadStatus', 'error', '⚠️ Nenhuma aba encontrada no arquivo.');
+          return;
+        }
+        const json = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], {
+          defval: "",
+          raw: false   // ← garante que códigos longos não virem float
+        });
+        if (!json || json.length === 0) {
+          setLoadStatus('barcodeLoadStatus', 'error', '⚠️ Planilha vazia ou sem cabeçalho reconhecível.');
+          return;
+        }
+        callback(json);
+      } catch(err) {
+        setLoadStatus('barcodeLoadStatus', 'error', '❌ Erro ao ler planilha: ' + err.message);
+      }
+    };
+    reader.onerror = () => setLoadStatus('barcodeLoadStatus', 'error', '❌ Falha ao ler o arquivo.');
+    reader.readAsArrayBuffer(file);
+  }
+}
+
+function setLoadStatus(elementId, type, message) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  el.className = 'notice ' + (type === 'error' ? 'error' : 'success');
+  el.style.marginTop = '8px';
+  el.textContent = message;
+}
+
+// ─── Upload ENVIADO ───
+populateSelect('sentCol', sentData);
+
+document.getElementById('sentFile').addEventListener('change', (e) => {
+  if (!e.target.files[0]) return;
+  parseFile(e.target.files[0], (data) => {
+    sentData = data;
+    document.getElementById('sentName').textContent = '✅ ' + e.target.files[0].name + ' — ' + data.length + ' registros';
+    populateSelect('sentCol', sentData);
+    populateStopFilter();
+  });
+});
+
+// ─── Upload RECEBIDO ───
+document.getElementById('recvFile').addEventListener('change', (e) => {
+  if (!e.target.files[0]) return;
+  parseFile(e.target.files[0], (data) => {
+    recvData = data;
+    document.getElementById('recvName').textContent = '✅ ' + e.target.files[0].name + ' — ' + data.length + ' registros';
+    populateSelect('recvCol', recvData);
+  });
+});
+
+// ─── Upload CÓDIGOS DE BARRAS (CORRIGIDO) ───
+document.getElementById('barcodeFile').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  // Mostra feedback imediato
+  document.getElementById('barcodeFileName').textContent = '⏳ Lendo ' + file.name + '...';
+  document.getElementById('barcodeLoadStatus').textContent = '';
+  document.getElementById('barcodeInfo').textContent = 'Carregando...';
+
+  parseFile(file, (data) => {
+    barcodeSourceData = data;
+    document.getElementById('barcodeFileName').textContent = '✅ ' + file.name;
+    populateSelect('barcodeCol', barcodeSourceData);
+    setLoadStatus('barcodeLoadStatus', 'success',
+      `✅ ${data.length} registros carregados com ${Object.keys(data[0]).length} colunas. Selecione a coluna dos códigos e clique em "Gerar códigos".`
+    );
+    document.getElementById('barcodeInfo').textContent =
+      `${data.length} registros prontos. Selecione a coluna e clique em "Gerar códigos".`;
+  });
+});
+
+// ─── Filtro de Próxima parada ───
+function findStopKey(data) {
+  if (!data || !data.length) return null;
+  return Object.keys(data[0]).find(k => /pr[oó]xima\s*parada/i.test(k)) || null;
+}
+function populateStopFilter() {
+  const sel = document.getElementById('stopFilter');
+  const prev = sel.value;
+  const key = findStopKey(sentData);
+  sel.innerHTML = '<option value="">Todas as paradas</option>';
+  if (!key) return;
+  const counts = {};
+  sentData.forEach(r => { const v = String(r[key] ?? '').trim(); if (v) counts[v] = (counts[v] || 0) + 1; });
+  Object.keys(counts).sort().forEach(v => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = `${v} (${counts[v]})`;
+    sel.appendChild(o);
+  });
+  if (counts[prev]) sel.value = prev;
+}
+populateStopFilter();
+document.getElementById('stopFilter').addEventListener('change', () => { if (recvData.length) compare(); });
+
+// ─── Comparação ───
+function compare() {
+  const sentCol = document.getElementById('sentCol').value;
+  const recvCol = document.getElementById('recvCol').value;
+  const searchVal = document.getElementById('search').value.toLowerCase();
+
+  if (!recvData.length) {
+    document.getElementById('missingBody').innerHTML =
+      '<tr><td colspan="10" style="text-align:center;padding:20px;color:#b91c1c">⚠️ Carregue a planilha RECEBIDO antes de comparar.</td></tr>';
+    return;
+  }
+
+  // Ignora pedidos com "-" (ex.: 888200011233013-001): são volumes/sub-etiquetas do pedido principal
+  const semSubvolume = v => !String(v == null ? '' : v).trim().includes('-');
+  const norm = v => String(v == null ? '' : v).trim();
+
+  const stopKey = findStopKey(sentData);
+  const stopVal = document.getElementById('stopFilter').value;
+  const sentBase = (stopKey && stopVal) ? sentData.filter(r => String(r[stopKey] ?? '').trim() === stopVal) : sentData;
+
+  // Remove duplicatas: cada pedido conta uma vez (mantém a primeira ocorrência)
+  const dedupe = (arr, col) => { const seen = new Set(); return arr.filter(r => { const k = norm(r[col]); if (seen.has(k)) return false; seen.add(k); return true; }); };
+  const sentFiltered = sentBase.filter(s => norm(s[sentCol]) && semSubvolume(s[sentCol]));
+  const recvFiltered = recvData.filter(r => norm(r[recvCol]) && semSubvolume(r[recvCol]));
+  const sentValid = dedupe(sentFiltered, sentCol);
+  const recvValid = dedupe(recvFiltered, recvCol);
+  const dupSent = sentFiltered.length - sentValid.length;
+  const dupRecv = recvFiltered.length - recvValid.length;
+  const recvSet = new Set(recvValid.map(r => norm(r[recvCol])));
+
+  // Pendências reais (sem filtro de pesquisa) -> usadas nos indicadores
+  const allMissing = sentValid.filter(s => !recvSet.has(norm(s[sentCol])));
+
+  // Filtro de pesquisa só afeta a tabela exibida
+  missingData = !searchVal ? allMissing : allMissing.filter(s =>
+    Object.values(s).some(v => String(v).toLowerCase().includes(searchVal)));
+
+  const ignoredSent = sentBase.length - sentFiltered.length;
+  const outOfStop = sentData.length - sentBase.length;
+  const ignoredRecv = recvData.length - recvFiltered.length;
+  const received = sentValid.length - allMissing.length;
+
+  document.getElementById('kSent').textContent = sentValid.length;
+  document.getElementById('kRecv').textContent = recvValid.length;
+  document.getElementById('kMissing').textContent = allMissing.length;
+  const rate = sentValid.length ? ((received / sentValid.length) * 100).toFixed(1) : 0;
+  document.getElementById('kRate').textContent = `${rate}%`;
+  document.getElementById('ignoredInfo').innerHTML =
+    `<b>Ignorados no cálculo</b> (pedidos com "-"): ${ignoredSent} no ENVIADO e ${ignoredRecv} no RECEBIDO. <b>Duplicatas removidas:</b> ${dupSent} no ENVIADO e ${dupRecv} no RECEBIDO.` +
+    (stopVal ? ` | <b>Fora da parada "${stopVal}":</b> ${outOfStop} registros do ENVIADO não considerados.` : '');
+
+  const head = document.getElementById('missingHead');
+  const body = document.getElementById('missingBody');
+  head.innerHTML = '';
+  body.innerHTML = '';
+
+  if (missingData.length === 0) {
+    body.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:20px">✅ Nenhuma pendência encontrada.</td></tr>';
+    return;
+  }
+
+  const keys = Object.keys(missingData[0]);
+  const trHead = document.createElement('tr');
+  keys.forEach(k => {
+    const th = document.createElement('th');
+    th.textContent = k;
+    trHead.appendChild(th);
+  });
+  head.appendChild(trHead);
+
+  missingData.forEach(row => {
+    const tr = document.createElement('tr');
+    tr.className = 'missing';
+    keys.forEach(k => {
+      const td = document.createElement('td');
+      td.textContent = row[k];
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById('compareBtn').addEventListener('click', compare);
+document.getElementById('search').addEventListener('input', compare);
+
+document.getElementById('csvBtn').addEventListener('click', () => {
+  if (!missingData.length) return alert('Nenhum dado faltante para exportar.');
+  
+  // Extrai apenas a coluna "Número de pedido JMS"
+  const justCodes = missingData.map(item => ({
+    "Número de pedido JMS": item["Número de pedido JMS"]
+  }));
+  
+  const ws = XLSX.utils.json_to_sheet(justCodes);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Faltantes");
+  XLSX.writeFile(wb, "remessas_faltantes.csv", {bookType: "csv"});
+});
+
+// ─── Gerar Códigos de Barras ───
+document.getElementById('generateBtn').addEventListener('click', () => {
+  const col = document.getElementById('barcodeCol').value;
+  const type = document.getElementById('barcodeType').value;
+  const width = parseFloat(document.getElementById('barWidth').value);
+  const height = parseInt(document.getElementById('barHeight').value);
+  const grid = document.getElementById('barcodeGrid');
+
+  grid.innerHTML = '';
+
+  if (!barcodeSourceData.length) {
+    document.getElementById('barcodeInfo').className = 'notice error';
+    document.getElementById('barcodeInfo').textContent = '⚠️ Nenhuma planilha carregada. Faça o upload de um arquivo .xls, .xlsx ou .csv acima.';
+    return;
+  }
+
+  if (!col) {
+    document.getElementById('barcodeInfo').className = 'notice error';
+    document.getElementById('barcodeInfo').textContent = '⚠️ Selecione a coluna dos códigos.';
+    return;
+  }
+
+  let generated = 0;
+  let errors = 0;
+
+  barcodeSourceData.forEach((item, index) => {
+    const code = String(item[col] || '').trim();
+    if (!code) return;
+
+    const card = document.createElement('div');
+    card.className = 'label-card';
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.id = `barcode-${index}`;
+    card.appendChild(svg);
+    grid.appendChild(card);
+
+    try {
+      JsBarcode(`#barcode-${index}`, code, {
+        format: type,
+        width: width,
+        height: height,
+        displayValue: true,
+        fontSize: 14,
+        margin: 10
+      });
+      generated++;
+    } catch(e) {
+      card.innerHTML = `<p class="muted" style="color:#b91c1c">❌ Código inválido: <b>${code}</b></p>`;
+      errors++;
+    }
+  });
+
+  const info = document.getElementById('barcodeInfo');
+  info.className = errors > 0 ? 'notice' : 'notice success';
+  info.textContent = `✅ ${generated} etiquetas geradas${errors > 0 ? ` | ⚠️ ${errors} códigos inválidos para o formato ${type}` : ''}.`;
+});
+
+// ─── Gerar Planilha MTS ───
+document.getElementById('mtsBtn').addEventListener('click', () => {
+  const col = document.getElementById('barcodeCol').value;
+  if (!barcodeSourceData.length || !col) {
+    return alert('Selecione uma planilha e a coluna correspondente antes de gerar o MTS.');
+  }
+
+  const mtsRows = barcodeSourceData.map(item => ({
+    "Pedido JMS": item[col] || "",
+    "Tipo de operação": "Transit",
+    "Primeiro nível codificação": "N00",
+    "Nível II codificação": "N29a",
+    "Causa do problema": "pedido não chegou-DC MRB-PA",
+    "Código de primeiro nível da localização": "",
+    "Codificação secundária da localização": "",
+    "Código de especificação do produto": ""
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(mtsRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "MTS");
+  XLSX.writeFile(wb, "Modelo_MTS_Gerado.xlsx");
+});
+
+// ─── Preparar planilha MODIFICADA ───
+let prepRaw = [];
+let prepResult = null;
+
+function prepStatus(type, msg) {
+  const el = document.getElementById('prepInfo');
+  el.className = 'notice ' + (type === 'error' ? 'error' : 'success');
+  el.textContent = msg;
+}
+
+document.getElementById('prepFile').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('prepName').textContent = '⏳ Lendo ' + file.name + '...';
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', cellDates: false });
+      const sh = wb.Sheets[wb.SheetNames[0]];
+      // raw:true mantém textos como estão (códigos longos e datas "AAAA-MM-DD HH:MM:SS")
+      prepRaw = XLSX.utils.sheet_to_json(sh, { defval: '', raw: true });
+      prepResult = null;
+      document.getElementById('prepName').textContent = '✅ ' + file.name + ' — ' + prepRaw.length + ' linhas';
+      document.getElementById('prepInfo').className = 'notice hidden';
+    } catch (err) {
+      document.getElementById('prepName').textContent = '❌ Erro ao ler: ' + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+function parseTimestamp(v) {
+  // aceita "AAAA-MM-DD HH:MM:SS" ou "AAAA-MM-DDTHH:MM:SS"
+  const m = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, se] = m.map(Number);
+  const dayNum = Math.round((Date.UTC(y, mo - 1, d) - Date.UTC(1899, 11, 30)) / 86400000); // serial do Excel
+  return { dayNum, secs: h * 3600 + mi * 60 + se, key: dayNum * 86400 + h * 3600 + mi * 60 + se,
+           hora: String(h).padStart(2,'0') + ':' + String(mi).padStart(2,'0') + ':' + String(se).padStart(2,'0'),
+           data: String(d).padStart(2,'0') + '/' + String(mo).padStart(2,'0') + '/' + y };
+}
+
+
+const TRIP_COL = 'Número da ordem de tarefa';
+function tripOf(it) { return it.trip || ''; }
+
+function downloadItems(items, filename) {
+  const outCols = prepResult.outCols;
+  // cabeçalhos repetidos no original (ex.: 'Tipo de produto') voltam ao nome original
+  const aoa = [outCols.map(c => (/_\d+$/.test(c) && outCols.includes(c.replace(/_\d+$/, ''))) ? c.replace(/_\d+$/, '') : c)];
+  items.forEach(it => aoa.push(outCols.map(c =>
+    c === 'DATA' ? it.ts.dayNum : c === 'HORA' ? it.ts.secs / 86400 : c === TRIP_COL ? tripOf(it) : String(it.row[c] ?? ''))));
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const iD = outCols.indexOf('DATA'), iH = outCols.indexOf('HORA');
+  for (let r = 1; r < aoa.length; r++) {
+    ws[XLSX.utils.encode_cell({ r, c: iD })].z = 'dd/mm/yyyy';
+    ws[XLSX.utils.encode_cell({ r, c: iH })].z = 'hh:mm:ss';
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet0');
+  XLSX.writeFile(wb, filename);
+}
+
+function populateTrips() {
+  const box = document.getElementById('tripBox'), sel = document.getElementById('tripSelect');
+  if (!prepResult.outCols.includes(TRIP_COL)) { box.style.display = 'none'; return; }
+  const counts = {}; let semViagem = 0;
+  prepResult.items.forEach(it => { const t = tripOf(it); if (t) counts[t] = (counts[t] || 0) + 1; else semViagem++; });
+  sel.innerHTML = `<option value="__all">Todas as viagens (${prepResult.items.length})</option>`;
+  Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b)).forEach(t => {
+    const o = document.createElement('option'); o.value = t; o.textContent = `${t} — ${counts[t]} pedidos`; sel.appendChild(o);
+  });
+  if (semViagem) { const o = document.createElement('option'); o.value = '__none'; o.textContent = `(sem número de viagem) — ${semViagem} pedidos`; sel.appendChild(o); }
+  box.style.display = 'flex';
+}
+
+function selectedTripItems() {
+  const v = document.getElementById('tripSelect').value;
+  const all = prepResult.items;
+  if (!v || v === '__all') return all;
+  if (v === '__none') return all.filter(it => !tripOf(it));
+  return all.filter(it => tripOf(it) === v);
+}
+
+function renderPrep() {
+  const { outCols } = prepResult;
+  const list = selectedTripItems();
+  document.getElementById('tripCount').textContent = list.length + ' pedido(s) selecionado(s)';
+  const head = document.getElementById('prepHead'), body = document.getElementById('prepBody');
+  head.innerHTML = ''; body.innerHTML = '';
+  const trh = document.createElement('tr');
+  outCols.forEach(c => { const th = document.createElement('th'); th.textContent = c; trh.appendChild(th); });
+  head.appendChild(trh);
+  list.slice(0, 200).forEach(it => {
+    const tr = document.createElement('tr');
+    outCols.forEach(c => {
+      const td = document.createElement('td');
+      td.textContent = c === 'DATA' ? it.ts.data : c === 'HORA' ? it.ts.hora : c === TRIP_COL ? tripOf(it) : it.row[c];
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+  document.getElementById('prepTableWrap').style.display = '';
+}
+
+document.getElementById('tripSelect').addEventListener('change', () => { if (prepResult) renderPrep(); });
+document.getElementById('tripDownload').addEventListener('click', () => {
+  if (!prepResult) return;
+  const v = document.getElementById('tripSelect').value;
+  const name = (v && v !== '__all' && v !== '__none') ? `VIAGEM_${v}.xlsx` : (v === '__none' ? 'SEM_VIAGEM.xlsx' : 'MODIFICADA.xlsx');
+  downloadItems(selectedTripItems(), name);
+});
+document.getElementById('tripCopy').addEventListener('click', async () => {
+  if (!prepResult) return;
+  const txt = selectedTripItems().map(it => String(it.row['Número de pedido JMS']).trim()).join('\n');
+  try { await navigator.clipboard.writeText(txt); alert('Números copiados: ' + selectedTripItems().length); }
+  catch (e) { prompt('Copie os números abaixo (Ctrl+C):', txt); }
+});
+
+document.getElementById('prepBtn').addEventListener('click', () => {
+  if (!prepRaw.length) { prepStatus('error', '⚠️ Carregue a planilha original primeiro.'); return; }
+  const cols = Object.keys(prepRaw[0]);
+  const cCode = 'Número de pedido JMS', cType = 'Tipo de bipagem', cTime = 'Tempo de digitalização';
+  const faltando = [cCode, cType, cTime].filter(c => !cols.includes(c));
+  if (faltando.length) { prepStatus('error', '⚠️ Colunas não encontradas: ' + faltando.join(', ')); return; }
+
+  const ignorar = new Set(['digitalização de carregamento', 'digitalização de descarga']);
+  const norm = v => String(v == null ? '' : v).trim();
+
+  let removidas = 0, semData = 0;
+  const best = new Map(); // pedido -> {row, ts, idx}
+  const lastTrip = new Map(); // pedido -> última viagem preenchida em todo o histórico
+  prepRaw.forEach((row, idx) => {
+    const code = norm(row[cCode]);
+    if (!code) return;
+    const tripVal = norm(row[TRIP_COL]), tsAll = parseTimestamp(row[cTime]);
+    if (tripVal && tsAll) {
+      const lt = lastTrip.get(code);
+      if (!lt || tsAll.key >= lt.key) lastTrip.set(code, { key: tsAll.key, trip: tripVal });
+    }
+    if (ignorar.has(norm(row[cType]).toLowerCase())) { removidas++; return; }
+    const ts = parseTimestamp(row[cTime]);
+    if (!ts) { semData++; return; }
+    const cur = best.get(code);
+    // mais recente vence; em empate, a linha que vem depois no arquivo vence
+    if (!cur || ts.key >= cur.ts.key) best.set(code, { row, ts, idx });
+  });
+
+  let viagemPreenchida = 0;
+  best.forEach((it, code) => {
+    it.trip = (lastTrip.get(code) || {}).trip || '';
+    if (it.trip && !norm(it.row[TRIP_COL])) viagemPreenchida++;
+  });
+
+  const uniqueAll = new Set(prepRaw.map(r => norm(r[cCode])).filter(Boolean)).size;
+  // Mesma ordenação do Excel: DATA (mais novo→mais antigo), HORA (maior→menor), Base de escaneamento (Z→A)
+  const cBase = 'Base de escaneamento';
+  const items = [...best.values()].sort((a, b) =>
+    (b.ts.key - a.ts.key) ||
+    String(b.row[cBase] ?? '').localeCompare(String(a.row[cBase] ?? ''), 'pt-BR', { sensitivity: 'base' })); // Z → A
+
+  const outCols = [];
+  cols.forEach(c => { if (c === cTime) outCols.push('DATA', 'HORA'); else outCols.push(c); });
+
+  prepResult = { items, outCols, cTime };
+
+  document.getElementById('pOrig').textContent = prepRaw.length;
+  document.getElementById('pUnique').textContent = uniqueAll;
+  document.getElementById('pRemoved').textContent = prepRaw.length - items.length;
+  document.getElementById('pFinal').textContent = items.length;
+  document.getElementById('prepKpis').style.display = '';
+
+  const perdidos = uniqueAll - items.length;
+  prepStatus(perdidos > 0 ? 'error' : 'success',
+    `✅ ${items.length} pedidos na planilha final (${removidas} linhas de carregamento/descarga removidas).` +
+    (viagemPreenchida ? ` 🚚 ${viagemPreenchida} pedido(s) estavam sem viagem na última bipagem e receberam a última viagem do histórico.` : '') +
+    (perdidos > 0 ? ` ⚠️ ${perdidos} pedido(s) tinham SÓ carregamento/descarga ou data inválida e ficaram de fora.` : ''));
+
+  populateTrips();
+  renderPrep();
+  downloadItems(items, 'MODIFICADA.xlsx');
+});
+</script>
+</body>
+</html>
