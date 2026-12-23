@@ -31,10 +31,25 @@
     .notice.error{background:#fff0f0;border-left-color:var(--red)}
     .barcode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
     .label-card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px;text-align:center;break-inside:avoid}.label-card svg{max-width:100%}
+
+    #belt{position:fixed;inset:0;background:#fff;z-index:100;display:none;flex-direction:column;align-items:center;justify-content:space-between;padding:18px 20px;gap:12px}
+    #belt.open{display:flex}
+    #belt .bar{width:100%;max-width:1100px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+    #belt .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:1100px;min-height:0}
+    #belt .stage svg{width:100%;max-height:55vh}
+    #beltCount{font-size:22px;font-weight:700}
+    #beltCode{font-size:clamp(22px,4vw,44px);font-weight:800;letter-spacing:2px;margin-top:6px;font-family:Consolas,monospace}
+    #beltProg{width:100%;max-width:1100px;height:10px;background:#e5e7eb;border-radius:99px;overflow:hidden}
+    #beltProg div{height:100%;width:0;background:var(--red);transition:width .2s}
+    #belt .ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+    #belt .ctrl button{font-size:18px;padding:12px 20px}
+    #belt .speed{display:flex;align-items:center;gap:10px;font-weight:700}
+    #belt .speed input[type=range]{width:220px}
+    #beltDone{display:none;font-size:28px;font-weight:800;color:var(--green)}
     .muted{color:#667085}.hidden{display:none}
     .loading{display:flex;align-items:center;gap:10px;padding:12px;color:#667085;font-style:italic}
     @media(max-width:900px){.grid{grid-template-columns:1fr 1fr}.uploads{grid-template-columns:1fr}}
-    @media print{header,nav,.no-print,.controls,.uploads{display:none!important}body{background:#fff}.panel{display:none!important}#barcodes{display:block!important}.label-card{border:1px solid #000}.barcode-grid{grid-template-columns:repeat(3,1fr)}}
+    @media print{#belt{display:none!important}header,nav,.no-print,.controls,.uploads{display:none!important}body{background:#fff}.panel{display:none!important}#barcodes{display:block!important}.label-card{border:1px solid #000}.barcode-grid{grid-template-columns:repeat(3,1fr)}}
   </style>
 </head>
 <body>
@@ -89,6 +104,7 @@
     <button id="generateBtn" class="primary">Gerar códigos</button>
     <button id="mtsBtn" class="secondary">Gerar planilha MTS</button>
     <button onclick="window.print()" class="green">Imprimir etiquetas</button>
+    <button id="beltBtn" class="primary" style="background:#2563eb">▶ Iniciar esteira</button>
   </div>
   <div class="notice no-print">
     <b>Modelo MTS:</b> o arquivo gerado seguirá exatamente os índices A até H do modelo anexado.
@@ -136,14 +152,27 @@
     </ol>
   </div>
   <div class="controls no-print">
-    <button id="prepBtn" class="primary">Gerar planilha MODIFICADA</button>
+    <button id="prepBtn" class="primary">Baixar planilha MODIFICADA (completa)</button>
   </div>
   <div id="prepInfo" class="notice hidden"></div>
-  <div class="controls no-print" id="tripBox" style="display:none">
-    <div class="field"><label>Número da viagem (Número da ordem de tarefa)</label><select id="tripSelect" style="min-width:300px"></select></div>
+  <div class="controls no-print" id="tripBox" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px">
+    <div class="field"><label>Coluna da viagem</label><select id="tripColSelect" style="min-width:230px"><option value="">— carregue a planilha —</option></select></div>
+    <div class="field"><label>🚚 Filtrar por número da viagem</label><select id="tripSelect" style="min-width:300px" disabled><option>Carregue a planilha original primeiro</option></select></div>
     <button id="tripDownload" class="green">Baixar pedidos da viagem</button>
     <button id="tripCopy" class="secondary">Copiar números dos pedidos</button>
+    <button id="tripToBarcode" class="primary">Enviar para Gerar códigos de barras</button>
     <span id="tripCount" class="muted"></span>
+  </div>
+  <div id="statusBox" class="card no-print" style="display:none;margin-bottom:14px">
+    <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)">
+      <div class="field"><label>Minha base</label><input id="myBase" type="text" value="PA MRB" style="min-width:140px"></div>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:14px"><input type="checkbox" id="onlyPending" checked>
+        Mostrar só pacotes <b>enviados para a minha base</b> e <b>ainda não recebidos nela</b></label>
+      <span id="pendingInfo" class="muted" style="font-size:13px"></span>
+    </div>
+    <b>🚫 Não mostrar pedidos cujo último status é:</b>
+    <div id="statusList" style="display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:10px"></div>
+    <div id="statusHidden" class="muted" style="margin-top:8px;font-size:13px"></div>
   </div>
   <div class="grid" id="prepKpis" style="display:none">
     <div class="card kpi"><small>Linhas no original</small><strong id="pOrig">0</strong></div>
@@ -154,6 +183,30 @@
   <div class="table-wrap" id="prepTableWrap" style="display:none;max-height:420px"><table><thead id="prepHead"></thead><tbody id="prepBody"></tbody></table></div>
 </section>
 </main>
+
+<div id="belt" class="no-print">
+  <div class="bar">
+    <div id="beltCount">0 / 0</div>
+    <div class="speed"><label for="beltSpeed">Tempo por código:</label>
+      <input id="beltSpeed" type="range" min="0.3" max="10" step="0.1" value="2">
+      <span id="beltSpeedVal">2,0 s</span></div>
+    <button id="beltClose" class="secondary">✕ Fechar</button>
+  </div>
+  <div class="stage">
+    <svg id="beltSvg"></svg>
+    <div id="beltCode"></div>
+    <div id="beltDone">✅ Fim da lista</div>
+  </div>
+  <div id="beltProg"><div></div></div>
+  <div class="ctrl">
+    <button id="beltFirst" class="tab">⏮ Início</button>
+    <button id="beltPrev" class="tab">◀ Anterior</button>
+    <button id="beltPlay" class="primary">⏸ Pausar</button>
+    <button id="beltNext" class="tab">Próximo ▶</button>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="beltLoop"> Repetir</label>
+  </div>
+  <div class="muted" style="font-size:12px">Atalhos: Espaço pausa/continua · ← → voltam/avançam · +/− mudam a velocidade · Esc fecha</div>
+</div>
 <footer style="background:#111827;color:#fff;text-align:center;padding:14px;font-size:13px">
   J&T Express — Operação Sul do Pará
 </footer>
@@ -589,6 +642,28 @@ function prepStatus(type, msg) {
   el.textContent = msg;
 }
 
+function fillTripColSelect() {
+  const sel = document.getElementById('tripColSelect');
+  sel.innerHTML = '';
+  const cols = prepRaw.length ? Object.keys(prepRaw[0]) : [];
+  const none = document.createElement('option'); none.value = ''; none.textContent = cols.length ? '— sem coluna de viagem —' : '— carregue a planilha —';
+  sel.appendChild(none);
+  cols.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+  // detecção automática: "Número da tarefa" ou "Número da ordem de tarefa" (ou algo com "tarefa" / "viagem")
+  const norm = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const found = cols.find(c => norm(c).trim() === 'numero da tarefa') ||
+                cols.find(c => norm(c).trim() === 'numero da ordem de tarefa') ||
+                cols.find(c => /ordem\s*de\s*tarefa/.test(norm(c))) ||
+                cols.find(c => /n[uú]mero\s*da\s*tarefa/.test(norm(c))) ||
+                cols.find(c => /tarefa|viagem/.test(norm(c))) || '';
+  sel.value = found;
+  TRIP_COL = found;
+}
+document.getElementById('tripColSelect').addEventListener('change', (e) => {
+  TRIP_COL = e.target.value;
+  if (prepResult) runPrepare(false);   // recalcula sem baixar de novo
+});
+
 document.getElementById('prepFile').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -601,8 +676,10 @@ document.getElementById('prepFile').addEventListener('change', (e) => {
       // raw:true mantém textos como estão (códigos longos e datas "AAAA-MM-DD HH:MM:SS")
       prepRaw = XLSX.utils.sheet_to_json(sh, { defval: '', raw: true });
       prepResult = null;
+      fillTripColSelect();
       document.getElementById('prepName').textContent = '✅ ' + file.name + ' — ' + prepRaw.length + ' linhas';
       document.getElementById('prepInfo').className = 'notice hidden';
+      runPrepare(false);   // já processa e libera o filtro de viagem, sem baixar nada
     } catch (err) {
       document.getElementById('prepName').textContent = '❌ Erro ao ler: ' + err.message;
     }
@@ -622,7 +699,7 @@ function parseTimestamp(v) {
 }
 
 
-const TRIP_COL = 'Número da ordem de tarefa';
+let TRIP_COL = 'Número da ordem de tarefa';
 function tripOf(it) { return it.trip || ''; }
 
 function downloadItems(items, filename) {
@@ -630,7 +707,7 @@ function downloadItems(items, filename) {
   // cabeçalhos repetidos no original (ex.: 'Tipo de produto') voltam ao nome original
   const aoa = [outCols.map(c => (/_\d+$/.test(c) && outCols.includes(c.replace(/_\d+$/, ''))) ? c.replace(/_\d+$/, '') : c)];
   items.forEach(it => aoa.push(outCols.map(c =>
-    c === 'DATA' ? it.ts.dayNum : c === 'HORA' ? it.ts.secs / 86400 : c === TRIP_COL ? tripOf(it) : String(it.row[c] ?? ''))));
+    c === 'DATA' ? it.ts.dayNum : c === 'HORA' ? it.ts.secs / 86400 : (TRIP_COL && c === TRIP_COL) ? tripOf(it) : String(it.row[c] ?? ''))));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   const iD = outCols.indexOf('DATA'), iH = outCols.indexOf('HORA');
   for (let r = 1; r < aoa.length; r++) {
@@ -642,22 +719,101 @@ function downloadItems(items, filename) {
   XLSX.writeFile(wb, filename);
 }
 
+const DEFAULT_EXCL = ['Encomenda inserida em lote', 'Chegadas ao centro', 'bipe de expedição', 'Expedido mas não chegou'];
+let excl = new Set(DEFAULT_EXCL);
+
+// Último status do pedido; "não chegou" nas descrições vira "Expedido mas não chegou"
+function baseStatusOf(it) {
+  const d = String(it.row['Descrição de Pacote Problemático'] ?? '');
+  if (/n[aã]o\W*chegou/i.test(d)) return 'Expedido mas não chegou';
+  return String(it.row['Tipo de bipagem'] ?? '').trim() || '(sem status)';
+}
+// Os 4 status "de passagem" só valem quando a última bipagem foi feita NA MINHA BASE
+// (ex.: bipe de expedição em PA MRB = saiu daqui para outro lugar). Em outra base, viram "… · outra base".
+function statusOf(it) {
+  const st = baseStatusOf(it);
+  if (!DEFAULT_EXCL.includes(st)) return st;
+  const myBase = document.getElementById('myBase').value.trim().toLowerCase();
+  const itemBase = String(it.row['Base de escaneamento'] ?? '').trim().toLowerCase();
+  return itemBase === myBase ? st : st + ' · outra base';
+}
+function statusLabel(k) {
+  return DEFAULT_EXCL.includes(k) ? `${k} (em ${document.getElementById('myBase').value.trim() || 'minha base'})` : k;
+}
+function computeBaseFlags() {
+  // Enviado p/ minha base = alguma bipagem com "Parada anterior ou próxima" = minha base
+  // Recebido na minha base = qualquer bipagem do pedido com "Base de escaneamento" = minha base
+  const base = document.getElementById('myBase').value.trim().toLowerCase();
+  const sent = new Set(), at = new Set();
+  prepRaw.forEach(r => {
+    const code = String(r['Número de pedido JMS'] ?? '').trim();
+    if (String(r['Parada anterior ou próxima'] ?? '').trim().toLowerCase() === base) sent.add(code);
+    if (String(r['Base de escaneamento'] ?? '').trim().toLowerCase() === base) at.add(code);
+  });
+  prepResult.items.forEach(it => {
+    const code = String(it.row['Número de pedido JMS'] ?? '').trim();
+    it.sentToBase = sent.has(code); it.atBase = at.has(code);
+  });
+}
+function isPending(it) { return it.sentToBase && !it.atBase; }
+function visibleItems() {
+  const only = document.getElementById('onlyPending').checked;
+  return prepResult.items.filter(it => !excl.has(statusOf(it)) && (!only || isPending(it)));
+}
+
+function renderStatusBox() {
+  const box = document.getElementById('statusBox'), list = document.getElementById('statusList');
+  const counts = {};
+  prepResult.items.forEach(it => { const k = statusOf(it); counts[k] = (counts[k] || 0) + 1; });
+  // garante que os 4 padrões apareçam mesmo com 0 pedidos
+  DEFAULT_EXCL.forEach(k => { if (!(k in counts)) counts[k] = 0; });
+  list.innerHTML = '';
+  Object.keys(counts).sort((a, b) => (DEFAULT_EXCL.includes(b) - DEFAULT_EXCL.includes(a)) || counts[b] - counts[a]).forEach(k => {
+    const lab = document.createElement('label');
+    lab.style.cssText = 'display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = excl.has(k);
+    cb.addEventListener('change', () => { cb.checked ? excl.add(k) : excl.delete(k); onStatusChange(); });
+    lab.appendChild(cb); lab.appendChild(document.createTextNode(`${statusLabel(k)} — ${counts[k]}`));
+    list.appendChild(lab);
+  });
+  box.style.display = '';
+  updateHiddenInfo();
+}
+function updateHiddenInfo() {
+  const sent = prepResult.items.filter(it => it.sentToBase).length;
+  const pend = prepResult.items.filter(isPending).length;
+  document.getElementById('pendingInfo').textContent =
+    `${sent} pedidos foram enviados para ${document.getElementById('myBase').value.trim() || 'a base'}; ${sent - pend} já têm bipagem nela e ${pend} ainda não chegaram.`;
+  const hidden = prepResult.items.length - visibleItems().length;
+  document.getElementById('statusHidden').textContent = hidden + ' pedido(s) escondido(s) por este filtro (valem para viagem, copiar, baixar, códigos de barras e esteira).';
+}
+document.getElementById('myBase').addEventListener('input', () => { if (prepResult) { computeBaseFlags(); renderStatusBox(); populateTrips(); renderPrep(); } });
+document.getElementById('onlyPending').addEventListener('change', () => { if (prepResult) onStatusChange(); });
+function onStatusChange() { updateHiddenInfo(); populateTrips(); renderPrep(); }
+
 function populateTrips() {
-  const box = document.getElementById('tripBox'), sel = document.getElementById('tripSelect');
-  if (!prepResult.outCols.includes(TRIP_COL)) { box.style.display = 'none'; return; }
+  const sel = document.getElementById('tripSelect');
+  const prev = sel.value;
+  if (!TRIP_COL || !prepResult.outCols.includes(TRIP_COL)) {
+    sel.innerHTML = '<option value="__all">Coluna da viagem não encontrada — escolha ao lado</option>';
+    sel.disabled = true;
+    return;
+  }
+  const vis = visibleItems();
   const counts = {}; let semViagem = 0;
-  prepResult.items.forEach(it => { const t = tripOf(it); if (t) counts[t] = (counts[t] || 0) + 1; else semViagem++; });
-  sel.innerHTML = `<option value="__all">Todas as viagens (${prepResult.items.length})</option>`;
+  vis.forEach(it => { const t = tripOf(it); if (t) counts[t] = (counts[t] || 0) + 1; else semViagem++; });
+  sel.disabled = false;
+  sel.innerHTML = `<option value="__all">Todas as viagens (${vis.length})</option>`;
   Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b)).forEach(t => {
     const o = document.createElement('option'); o.value = t; o.textContent = `${t} — ${counts[t]} pedidos`; sel.appendChild(o);
   });
   if (semViagem) { const o = document.createElement('option'); o.value = '__none'; o.textContent = `(sem número de viagem) — ${semViagem} pedidos`; sel.appendChild(o); }
-  box.style.display = 'flex';
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
 }
 
 function selectedTripItems() {
   const v = document.getElementById('tripSelect').value;
-  const all = prepResult.items;
+  const all = visibleItems();
   if (!v || v === '__all') return all;
   if (v === '__none') return all.filter(it => !tripOf(it));
   return all.filter(it => tripOf(it) === v);
@@ -676,7 +832,7 @@ function renderPrep() {
     const tr = document.createElement('tr');
     outCols.forEach(c => {
       const td = document.createElement('td');
-      td.textContent = c === 'DATA' ? it.ts.data : c === 'HORA' ? it.ts.hora : c === TRIP_COL ? tripOf(it) : it.row[c];
+      td.textContent = c === 'DATA' ? it.ts.data : c === 'HORA' ? it.ts.hora : (TRIP_COL && c === TRIP_COL) ? tripOf(it) : it.row[c];
       tr.appendChild(td);
     });
     body.appendChild(tr);
@@ -691,6 +847,27 @@ document.getElementById('tripDownload').addEventListener('click', () => {
   const name = (v && v !== '__all' && v !== '__none') ? `VIAGEM_${v}.xlsx` : (v === '__none' ? 'SEM_VIAGEM.xlsx' : 'MODIFICADA.xlsx');
   downloadItems(selectedTripItems(), name);
 });
+document.getElementById('tripToBarcode').addEventListener('click', () => {
+  if (!prepResult) return alert('Carregue a planilha original primeiro.');
+  const list = selectedTripItems();
+  if (!list.length) return alert('Nenhum pedido selecionado.');
+  const v = document.getElementById('tripSelect').value;
+  const label = (v && v !== '__all' && v !== '__none') ? 'viagem ' + v : (v === '__none' ? 'pedidos sem viagem' : 'todas as viagens');
+  barcodeSourceData = list.map(it => {
+    const o = { ...it.row };
+    if (TRIP_COL) o[TRIP_COL] = tripOf(it);
+    return o;
+  });
+  populateSelect('barcodeCol', barcodeSourceData);
+  const col = 'Número de pedido JMS';
+  if (Object.keys(barcodeSourceData[0]).includes(col)) document.getElementById('barcodeCol').value = col;
+  document.getElementById('barcodeFileName').textContent = '✅ Enviado da aba "Preparar planilha": ' + label;
+  setLoadStatus('barcodeLoadStatus', 'success', `✅ ${list.length} pedidos (${label}) prontos. Coluna selecionada: ${col}. Clique em "Gerar códigos".`);
+  document.getElementById('barcodeInfo').className = 'notice';
+  document.getElementById('barcodeInfo').textContent = `${list.length} registros prontos. Clique em "Gerar códigos".`;
+  document.getElementById('barcodeGrid').innerHTML = '';
+  document.querySelector('nav .tab[data-tab="barcodes"]').click();
+});
 document.getElementById('tripCopy').addEventListener('click', async () => {
   if (!prepResult) return;
   const txt = selectedTripItems().map(it => String(it.row['Número de pedido JMS']).trim()).join('\n');
@@ -698,7 +875,7 @@ document.getElementById('tripCopy').addEventListener('click', async () => {
   catch (e) { prompt('Copie os números abaixo (Ctrl+C):', txt); }
 });
 
-document.getElementById('prepBtn').addEventListener('click', () => {
+function runPrepare(download) {
   if (!prepRaw.length) { prepStatus('error', '⚠️ Carregue a planilha original primeiro.'); return; }
   const cols = Object.keys(prepRaw[0]);
   const cCode = 'Número de pedido JMS', cType = 'Tipo de bipagem', cTime = 'Tempo de digitalização';
@@ -729,7 +906,7 @@ document.getElementById('prepBtn').addEventListener('click', () => {
 
   let viagemPreenchida = 0;
   best.forEach((it, code) => {
-    it.trip = (lastTrip.get(code) || {}).trip || '';
+    it.trip = TRIP_COL ? ((lastTrip.get(code) || {}).trip || '') : '';
     if (it.trip && !norm(it.row[TRIP_COL])) viagemPreenchida++;
   });
 
@@ -757,10 +934,93 @@ document.getElementById('prepBtn').addEventListener('click', () => {
     (viagemPreenchida ? ` 🚚 ${viagemPreenchida} pedido(s) estavam sem viagem na última bipagem e receberam a última viagem do histórico.` : '') +
     (perdidos > 0 ? ` ⚠️ ${perdidos} pedido(s) tinham SÓ carregamento/descarga ou data inválida e ficaram de fora.` : ''));
 
+  computeBaseFlags();
+  renderStatusBox();
   populateTrips();
   renderPrep();
-  downloadItems(items, 'MODIFICADA.xlsx');
+  if (download) downloadItems(items, 'MODIFICADA.xlsx');
+}
+document.getElementById('prepBtn').addEventListener('click', () => runPrepare(true));
+
+// ─── Esteira: mostra os códigos um por um, automaticamente ───
+const belt = { codes: [], i: 0, timer: null, playing: false };
+const $b = id => document.getElementById(id);
+
+function beltDelay() { return parseFloat($b('beltSpeed').value) * 1000; }
+function beltShow() {
+  const n = belt.codes.length;
+  $b('beltDone').style.display = 'none'; $b('beltSvg').style.display = '';
+  const code = belt.codes[belt.i];
+  try {
+    JsBarcode('#beltSvg', code, {
+      format: $b('barcodeType').value, width: 4, height: 200,
+      displayValue: false, margin: 20
+    });
+  } catch (e) {
+    // código inválido para o formato escolhido: tenta CODE128
+    try { JsBarcode('#beltSvg', code, { format: 'CODE128', width: 4, height: 200, displayValue: false, margin: 20 }); } catch (e2) {}
+  }
+  $b('beltCode').textContent = code;
+  $b('beltCount').textContent = (belt.i + 1) + ' / ' + n;
+  $b('beltProg').firstElementChild.style.width = ((belt.i + 1) / n * 100) + '%';
+}
+function beltSchedule() {
+  clearTimeout(belt.timer);
+  if (!belt.playing) return;
+  belt.timer = setTimeout(beltAdvance, beltDelay());
+}
+function beltAdvance() {
+  if (belt.i < belt.codes.length - 1) { belt.i++; beltShow(); beltSchedule(); }
+  else if ($b('beltLoop').checked) { belt.i = 0; beltShow(); beltSchedule(); }
+  else { beltSetPlaying(false); $b('beltSvg').style.display = 'none'; $b('beltCode').textContent = ''; $b('beltDone').style.display = 'block'; }
+}
+function beltSetPlaying(p) {
+  belt.playing = p;
+  $b('beltPlay').textContent = p ? '⏸ Pausar' : '▶ Continuar';
+  if (!p) clearTimeout(belt.timer);
+}
+function beltGo(i) {
+  belt.i = Math.max(0, Math.min(belt.codes.length - 1, i));
+  beltShow(); beltSchedule();
+}
+function beltClose() { beltSetPlaying(false); $b('belt').classList.remove('open'); document.removeEventListener('keydown', beltKeys); }
+function beltKeys(e) {
+  if (e.key === 'Escape') beltClose();
+  else if (e.key === ' ') { e.preventDefault(); beltPlayToggle(); }
+  else if (e.key === 'ArrowRight') beltGo(belt.i + 1);
+  else if (e.key === 'ArrowLeft') beltGo(belt.i - 1);
+  else if (e.key === '+' || e.key === '=') beltSpeedStep(-0.2);
+  else if (e.key === '-') beltSpeedStep(0.2);
+}
+function beltPlayToggle() {
+  if ($b('beltDone').style.display === 'block') { belt.i = 0; beltShow(); }
+  beltSetPlaying(!belt.playing); beltSchedule();
+}
+function beltSpeedStep(d) {
+  const sp = $b('beltSpeed'); sp.value = Math.max(0.3, Math.min(10, parseFloat(sp.value) + d)).toFixed(1);
+  sp.dispatchEvent(new Event('input'));
+}
+
+$b('beltBtn').addEventListener('click', () => {
+  const col = $b('barcodeCol').value;
+  if (!barcodeSourceData.length || !col) return alert('Carregue uma planilha (ou envie os pedidos da viagem) e selecione a coluna dos códigos.');
+  const seen = new Set();
+  belt.codes = barcodeSourceData.map(r => String(r[col] ?? '').trim()).filter(c => c && !seen.has(c) && seen.add(c));
+  if (!belt.codes.length) return alert('Nenhum código encontrado na coluna selecionada.');
+  belt.i = 0;
+  $b('belt').classList.add('open');
+  document.addEventListener('keydown', beltKeys);
+  beltShow(); beltSetPlaying(true); beltSchedule();
 });
+$b('beltSpeed').addEventListener('input', () => {
+  $b('beltSpeedVal').textContent = parseFloat($b('beltSpeed').value).toFixed(1).replace('.', ',') + ' s';
+  beltSchedule();   // a nova velocidade vale já para o próximo código
+});
+$b('beltPlay').addEventListener('click', beltPlayToggle);
+$b('beltNext').addEventListener('click', () => beltGo(belt.i + 1));
+$b('beltPrev').addEventListener('click', () => beltGo(belt.i - 1));
+$b('beltFirst').addEventListener('click', () => beltGo(0));
+$b('beltClose').addEventListener('click', beltClose);
 </script>
 </body>
 </html>
